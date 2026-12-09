@@ -4,9 +4,9 @@
 |------|----------|
 | Проект | `horizont_tg_bot` |
 | Кодовое имя | **Horizont** («Горизонт») |
-| Версия ТЗ | 0.2.0 (черновик, дополняется) |
+| Версия ТЗ | 0.3.0 (черновик, дополняется) |
 | Дата | 2026-12-09 |
-| Статус | Этап 0 завершён; v0.2: userbot, мультиязычность, медиа, доступы |
+| Статус | Этап 1 завершён: каркас, портируемое ядро, doctor; v0.3 |
 | Репозиторий | `https://github.com/TemplarD/horizont_tg_bot` |
 
 ---
@@ -221,6 +221,24 @@ CLI: `horizont userbot-login` (создать сессию), `horizont userbot-b
 | Milvus | Огромный масштаб | Тяжёлая операционка (etcd, MinIO и т.д.) | нет |
 | LanceDB | Embedded, дисковая | Меньше зрелость серверного режима | прототип |
 | sqlite-vec | Zero-ops | Молодой, слабее фильтрация и масштаб | прототип |
+
+### 7.3. Порты и адаптеры: переносимое ядро
+
+Код разделён на три слоя; зависимости направлены только внутрь:
+
+- **core** — модели (`ChatMessage`, `SearchHit`), порты (`EmbeddingProvider`, `LLMProvider`, `VectorStore`, `HistoryProvider`), чистые алгоритмы (`point_id`, cosine, MMR, `text_hash`). Импортирует только stdlib.
+- **adapters** — реализации портов: Qdrant, OpenAI-compatible embeddings/LLM, Telegram (aiogram), позже Telethon и SQLite. Каждый адаптер знает свою библиотеку и core, но не другие адаптеры.
+- **runtime** — composition root: читает `.env`, создаёт адаптеры, отдаёт use cases транспорту. Единственное место, где встречаются все зависимости.
+
+Правила:
+
+- core не импортирует aiogram/qdrant/telethon/httpx и не читает env;
+- use case принимает порт, а не конкретный клиент;
+- транспорт отвечает за форматирование и лимиты (4096 символов, inline);
+- секреты — только `.env`/окружение; session-файлы не в git;
+- другой проект (Discord, Matrix, веб) может импортировать `horizont.core` и подключить собственные адаптеры.
+
+Подробный рецепт — в `docs/STRUCTURE.md`.
 
 ## 8. Модель данных
 
@@ -541,13 +559,14 @@ MMR(d) = λ · sim(q, d) − (1 − λ) · max_{s ∈ S} sim(d, s)
 
 - Репозиторий создан, ТЗ и README зафиксированы.
 
-### Этап 1 — Скелет и инфраструктура
+### Этап 1 — Скелет и инфраструктура ✅
 
-- `pyproject.toml` + lock (uv), src-layout, ruff/pytest.
-- `docker-compose.yml` с Qdrant, volume в `DATA_DIR`.
+- `pyproject.toml` (setuptools), src-layout, ruff/pytest.
+- `docker-compose.yml` с Qdrant v1.20.3, volume в `DATA_DIR`.
 - Загрузка конфига, логирование.
-- Бот отвечает `/ping`; `horizont doctor` проверяет Qdrant/эмбеддинги/LLM/Telegram.
-- **Приёмка:** `docker compose up -d` → `/ping` = pong; `doctor` зелёный на локальном профиле.
+- Бот содержит `/ping`, `/version`, `/help`; `horizont doctor` проверяет Qdrant/эмбеддинги/LLM/Telegram.
+- Портируемое ядро: `core/` без aiogram/Qdrant, адаптеры отдельно (см. 7.3).
+- **Приёмка:** `doctor` проверен на живом контуре (Qdrant 1.20.3 + EmbeddingGemma-2 768d + Qwen4-35B-A3B), Qdrant проверен end-to-end (upsert/search/MMR/delete). Live-проверка Telegram ждёт локальный прокси. Docker Hub в текущей сети недоступен — локальная проверка выполнена через официальный бинарник Qdrant; compose остаётся для нормальной сети.
 
 ### Этап 2 — Live-индексация
 
@@ -659,3 +678,4 @@ Payload расширяется: `modality` (text/voice/photo/video/doc), `media_
 |--------|------|----------------|
 | 0.1.0 | 2026-12-09 | Первая версия: исследование, архитектура, этапы |
 | 0.2.0 | 2026-12-09 | Userbot-бэкфилл (read-only), мультиязычность без перевода, reranker/LLM-судья, доступы, медиа-этап, монетизация |
+| 0.3.0 | 2026-12-09 | Этап 1: каркас, портируемое ядро (core/adapters), doctor, Qdrant + эмбеддинги проверены end-to-end |

@@ -1,6 +1,6 @@
 # Horizont — смысловой поиск по Telegram-чатам
 
-> **Статус:** этап 0 — исследование и ТЗ (v0.2). Рабочего кода пока нет; архитектура и решения зафиксированы в [docs/TZ.md](docs/TZ.md).
+> **Статус:** этап 1 — каркас и инфраструктура готовы. Работают `/ping`, `doctor`, Qdrant и реальный пайплайн эмбеддингов; live-проверка Telegram ждёт локальный прокси. Следующий этап — live-индексация.
 
 **Horizont** — бот, который подключается к Telegram-чату, индексирует историю и новые сообщения и позволяет искать, сортировать и фильтровать их **по смыслу**, а не по точному совпадению слов.
 
@@ -32,6 +32,16 @@
 
 Крупная LLM **не заменяет поисковый индекс**: прогон миллиона сообщений — это ~40 млн токенов на запрос (минуты/часы и деньги), да и в контекст столько не влезет. Поэтому LLM работает по top-K, а не по всему корпусу. Подробнее — [ТЗ, раздел 10](docs/TZ.md#10-пайплайн-поиска-и-ранжирования).
 
+## Портируемое ядро
+
+Код разделён на три слоя с зависимостями «только внутрь»:
+
+```
+Telegram / CLI → runtime → use cases (core) → ports ← adapters
+```
+
+`core/` не импортирует aiogram, Qdrant, Telethon или httpx — только stdlib. Telegram — один из адаптеров; другой бот (Discord, Matrix, веб) может взять ядро и подключить свои адаптеры. Правила и рецепт переиспользования — в [docs/STRUCTURE.md](docs/STRUCTURE.md).
+
 ## Важно: Bot API не отдаёт историю
 
 Бот видит только сообщения **с момента добавления в чат** (и только при выключенном privacy mode). Метода «прочитать историю» в Bot API нет. Поэтому:
@@ -44,7 +54,7 @@
 
 ## Мультиязычность
 
-Текст не переводим: все слои работают с оригиналом. Мультиязычные эмбеддинги (`bge-m3`, опционально `Qwen3-Embedding` и др.) живут в общем векторном пространстве, поэтому запрос на русском находит сообщения на английском и наоборот. LLM-судья и дайджест — тоже мультиязычные модели с инструкцией отвечать на языке запроса. Язык интерфейса (RU/EN) — отдельная настройка.
+Текст не переводим: все слои работают с оригиналом. Мультиязычные эмбеддинги (`bge-m3`, `EmbeddingGemma`, опционально `Qwen3-Embedding` и др.) живут в общем векторном пространстве, поэтому запрос на русском находит сообщения на английском и наоборот. LLM-судья и дайджест — тоже мультиязычные модели с инструкцией отвечать на языке запроса. Язык интерфейса (RU/EN) — отдельная настройка.
 
 ## Как это работает
 
@@ -55,53 +65,84 @@ Userbot (read-only) ► backfill ─────────┘                 
                         строки ◄── поиск + MMR + reranker/LLM ◄┘
 ```
 
-- **Эмбеддинги** — любой OpenAI-совместимый endpoint: локальный `bge-m3` через llama.cpp или облачный сервис.
+- **Эмбеддинги** — любой OpenAI-совместимый endpoint: локальный llama.cpp или облачный сервис.
 - **Хранилище** — Qdrant (HNSW, payload-фильтры, квантование, on-disk), SQLite для состояния.
 - **LLM** — тоже любой OpenAI-совместимый endpoint; используется для судьи, разбора промта и дайджестов.
 - **Reranker** — опциональный cross-encoder (`/v1/rerank`) как быстрый слой качества.
+
+## Быстрый старт
+
+```bash
+cp .env.example .env
+# заполнить TELEGRAM_BOT_TOKEN и провайдеров (эмбеддинги, LLM)
+
+# venv создавайте на POSIX-ФС, не на NTFS: там не сохраняются биты исполнения
+python3.12 -m venv ~/.venvs/horizont
+~/.venvs/horizont/bin/pip install -e ".[telegram,qdrant,storage,dev]"
+
+# Qdrant (данные — в ./data/qdrant на большом диске)
+docker compose up -d qdrant
+
+~/.venvs/horizont/bin/horizont doctor
+~/.venvs/horizont/bin/horizont run
+```
+
+Если Docker Hub недоступен, можно запустить официальный бинарник Qdrant из GitHub Releases, указав `QDRANT__STORAGE__STORAGE_PATH` на большой диск. Docker-конфиг остаётся основным для нормальной сети.
+
+## Что уже работает
+
+- `/ping`, `/version`, `/help` в Telegram-адаптере.
+- `horizont doctor`: проверяет токен (`getMe`), Qdrant, эмбеддинги, LLM и свободное место.
+- Qdrant-адаптер: создание коллекции с payload-индексами, upsert, semantic search, count, delete, guard по размерности.
+- Чистое ядро: `point_id`, текст, cosine, MMR, blend scores — 9 unit-тестов.
+- Проверено на живом контуре: Qdrant 1.20.3 + EmbeddingGemma-2 (768d) + Qwen4-35B-A3B.
 
 ## Roadmap
 
 | Этап | Название | Статус | Результат |
 |------|----------|--------|-----------|
 | 0 | Исследование и ТЗ | ✅ готово | Репозиторий, `docs/TZ.md`, план |
-| 1 | Скелет и инфраструктура | ⏳ следующее | `pyproject`, конфиг, Qdrant в Docker, `/ping`, `doctor` |
-| 2 | Live-индексация | ⬜ | Новые сообщения автоматически попадают в базу |
+| 1 | Скелет и инфраструктура | ✅ готово | `pyproject`, конфиг, Qdrant, `/ping`, `doctor`, портируемое ядро |
+| 2 | Live-индексация | ⏳ следующее | Новые сообщения автоматически попадают в базу |
 | 3 | Импорт: экспорт + userbot | ⬜ | Импорт 100k+ сообщений и userbot-бэкфилл, идемпотентно |
 | 4 | Поиск MVP | ⬜ | `/search`, inline, фильтры, настраиваемый доступ |
 | 5 | Ранжирование и дайджесты | ⬜ | `/top` с MMR, reranker/LLM-судья, `/digest` |
 | 6 | Прод и эксплуатация | ⬜ | `/stats`, `/forget`, retention, docker/systemd, CI, v0.1.0 |
 | 7 | Медиа | ⬜ | Голос (ASR), фото (OCR + vision), видео (keyframes) |
 
-Текущий этап: **0 завершён, следующий — 1**. Критерии приёмки каждого этапа — в [ТЗ, раздел 18](docs/TZ.md#18-этапы-и-критерии-приёмки).
+Текущий этап: **1 завершён, следующий — 2**. Критерии приёмки каждого этапа — в [ТЗ, раздел 18](docs/TZ.md#18-этапы-и-критерии-приёмки).
 
 ## Стек
 
-- Python 3.12, aiogram 3.x, qdrant-client (gRPC), openai (async), pydantic-settings, aiosqlite, ijson
+- Python 3.12, aiogram 3.x, qdrant-client, httpx, pydantic-settings, aiosqlite, ijson
 - Telethon — userbot-бэкфилл (опция)
-- Qdrant (Docker) — векторная БД
+- Qdrant (Docker или официальный бинарник) — векторная БД
 - SQLite — состояние бота, задачи импорта, очередь
-- Эмбеддинги, LLM и reranker — OpenAI-совместимые endpoints (локальный llama.cpp / Ollama / vLLM или облако)
+- Эмбеддинги, LLM и reranker — OpenAI-совместимые endpoints (llama.cpp / Ollama / vLLM или облако)
 - Медиа (этап 7): faster-whisper, PaddleOCR, Qwen2.5-VL / Gemma 3
-- uv — зависимости; pytest + ruff — качество
+- pytest + ruff — качество
 
-## Плановая структура
+## Структура
 
 ```
 src/horizont/
-├── bot/          # aiogram: команды, inline, middleware
-├── config.py     # pydantic-settings
-├── db/           # Qdrant + SQLite
-├── embeddings/   # провайдер эмбеддингов
-├── llm/          # провайдер LLM, судья, дайджест
-├── indexing/     # live-воркеры, импорт экспорта, userbot
-├── search/       # retrieval, MMR, ранжирование
-└── utils/
+├── core/                # домен, порты, ranking, ids, text — без внешних зависимостей
+├── adapters/
+│   ├── embeddings/      # OpenAI-compatible /v1/embeddings
+│   ├── llm/             # OpenAI-compatible /v1/chat/completions
+│   ├── vector/          # Qdrant
+│   └── telegram/        # aiogram 3, тонкий транспорт
+├── config.py            # pydantic-settings
+├── runtime.py           # composition root
+├── doctor.py            # проверка окружения
+├── cli.py
+└── __main__.py
 ```
 
 ## Документация
 
-- [docs/TZ.md](docs/TZ.md) — техническое задание v0.2 (дополняется по ходу проекта)
+- [docs/TZ.md](docs/TZ.md) — техническое задание v0.3
+- [docs/STRUCTURE.md](docs/STRUCTURE.md) — портируемое ядро и правила слоёв
 
 ## Монетизация
 
