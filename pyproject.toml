@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-telegram = ["aiogram>=3.13,<4"]
+telegram = ["aiogram>=3.13,<4", "aiohttp-socks>=0.8,<1"]
 qdrant = ["qdrant-client>=1.12,<2"]
 storage = ["aiosqlite>=0.20,<1"]
 userbot = ["telethon>=1.36,<2"]

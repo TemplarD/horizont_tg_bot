@@ -4,7 +4,7 @@
 |------|----------|
 | Проект | `horizont_tg_bot` |
 | Кодовое имя | **Horizont** («Горизонт») |
-| Версия ТЗ | 0.4.0 (черновик, дополняется) |
+| Версия ТЗ | 0.4.1 (черновик, дополняется) |
 | Дата | 2026-12-09 |
 | Статус | Этап 2 завершён: live-индексация, очередь, /stats; v0.4 |
 | Репозиторий | `https://github.com/TemplarD/horizont_tg_bot` |
@@ -575,7 +575,7 @@ MMR(d) = λ · sim(q, d) − (1 − λ) · max_{s ∈ S} sim(d, s)
 - Обработчик сообщений, очередь, батчи, upsert, `/stats`.
 - Перезапуск не теряет pending.
 - Реализовано: `StateStore` порт + SQLite-адаптер (WAL, retry, сброс `processing` после падения), `Indexer` + `IndexingWorker`, live-хендлер, `edited_message`, `/stats`.
-- **Приёмка:** end-to-end на живом контуре: enqueue → эмбеддинг (768d) → Qdrant upsert → поиск (score 0.783) → delete; 17 unit-тестов. Live-проверка Telegram ждёт прокси. SQLite — вспомогательное хранилище, основная база — Qdrant.
+- **Приёмка:** end-to-end на живом контуре: enqueue → эмбеддинг (768d) → Qdrant upsert → поиск (score 0.783) → delete; 17 unit-тестов. Telegram проверен: @Horizont_TGBot, polling через локальный прокси запускается и корректно останавливается. SQLite — вспомогательное хранилище, основная база — Qdrant.
 
 ### Этап 3 — Импорт: экспорт + userbot
 
@@ -683,3 +683,4 @@ Payload расширяется: `modality` (text/voice/photo/video/doc), `media_
 | 0.2.0 | 2026-12-09 | Userbot-бэкфилл (read-only), мультиязычность без перевода, reranker/LLM-судья, доступы, медиа-этап, монетизация |
 | 0.3.0 | 2026-12-09 | Этап 1: каркас, портируемое ядро (core/adapters), doctor, Qdrant + эмбеддинги проверены end-to-end |
 | 0.4.0 | 2026-12-09 | Этап 2: SQLite StateStore (очередь, retry, восстановление), Indexer/Worker, live-хендлер, `/stats` |
+| 0.4.1 | 2026-12-09 | Telegram polling проверен (@Horizont_TGBot); `aiohttp-socks` для HTTP-прокси |
