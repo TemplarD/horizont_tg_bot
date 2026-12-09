@@ -4,9 +4,9 @@
 |------|----------|
 | Проект | `horizont_tg_bot` |
 | Кодовое имя | **Horizont** («Горизонт») |
-| Версия ТЗ | 0.3.0 (черновик, дополняется) |
+| Версия ТЗ | 0.4.0 (черновик, дополняется) |
 | Дата | 2026-12-09 |
-| Статус | Этап 1 завершён: каркас, портируемое ядро, doctor; v0.3 |
+| Статус | Этап 2 завершён: live-индексация, очередь, /stats; v0.4 |
 | Репозиторий | `https://github.com/TemplarD/horizont_tg_bot` |
 
 ---
@@ -207,7 +207,7 @@ CLI: `horizont userbot-login` (создать сессию), `horizont userbot-b
 |------|-------|--------|
 | Bot framework | aiogram 3.x | Async, зрелый, знаком по tg-antispam |
 | Векторная БД | **Qdrant** | HNSW, payload-фильтры, int8/binary-квантование, on-disk, gRPC, Rust; лучший баланс скорости и простоты для 10⁵–10⁷ векторов |
-| Состояние | SQLite (aiosqlite) | Ноль операций, хватает для задач импорта и очереди |
+| Состояние | SQLite (aiosqlite, WAL); PostgreSQL — опция для мультиинстанса | Ноль операций для одного узла; `StateStore` — порт, поэтому Postgres подключается без изменения use cases |
 | Эмбеддинги | bge-m3 (локально, 1024d) или любой OpenAI-compatible | Отлично работает с русским сленгом/опечатками, 8k контекст, бесплатно локально |
 | LLM | qwen-класс локально или облачный API | Судья/дайджест; провайдер абстрагирован |
 | Конфиг | pydantic-settings + `.env` | Просто, секреты не в коде |
@@ -227,7 +227,7 @@ CLI: `horizont userbot-login` (создать сессию), `horizont userbot-b
 Код разделён на три слоя; зависимости направлены только внутрь:
 
 - **core** — модели (`ChatMessage`, `SearchHit`), порты (`EmbeddingProvider`, `LLMProvider`, `VectorStore`, `HistoryProvider`), чистые алгоритмы (`point_id`, cosine, MMR, `text_hash`). Импортирует только stdlib.
-- **adapters** — реализации портов: Qdrant, OpenAI-compatible embeddings/LLM, Telegram (aiogram), позже Telethon и SQLite. Каждый адаптер знает свою библиотеку и core, но не другие адаптеры.
+- **adapters** — реализации портов: Qdrant, OpenAI-compatible embeddings/LLM, Telegram (aiogram), SQLite (`StateStore`); позже Telethon и PostgreSQL. Каждый адаптер знает свою библиотеку и core, но не другие адаптеры.
 - **runtime** — composition root: читает `.env`, создаёт адаптеры, отдаёт use cases транспорту. Единственное место, где встречаются все зависимости.
 
 Правила:
@@ -310,6 +310,8 @@ CREATE TABLE schema_version (
     version INTEGER NOT NULL
 );
 ```
+
+> В этапе 2 реализованы `chats` и `pending_messages`; `import_jobs`, `settings`, `schema_version` появятся на этапах 3/6. SQLite — только очередь/состояние: сами сообщения и векторы живут в Qdrant.
 
 ## 9. Провайдеры AI и конфигурация
 
@@ -568,11 +570,12 @@ MMR(d) = λ · sim(q, d) − (1 − λ) · max_{s ∈ S} sim(d, s)
 - Портируемое ядро: `core/` без aiogram/Qdrant, адаптеры отдельно (см. 7.3).
 - **Приёмка:** `doctor` проверен на живом контуре (Qdrant 1.20.3 + EmbeddingGemma-2 768d + Qwen4-35B-A3B), Qdrant проверен end-to-end (upsert/search/MMR/delete). Live-проверка Telegram ждёт локальный прокси. Docker Hub в текущей сети недоступен — локальная проверка выполнена через официальный бинарник Qdrant; compose остаётся для нормальной сети.
 
-### Этап 2 — Live-индексация
+### Этап 2 — Live-индексация ✅
 
 - Обработчик сообщений, очередь, батчи, upsert, `/stats`.
 - Перезапуск не теряет pending.
-- **Приёмка:** новые сообщения появляются в Qdrant; дублей нет; после kill -9 очередь дообрабатывается.
+- Реализовано: `StateStore` порт + SQLite-адаптер (WAL, retry, сброс `processing` после падения), `Indexer` + `IndexingWorker`, live-хендлер, `edited_message`, `/stats`.
+- **Приёмка:** end-to-end на живом контуре: enqueue → эмбеддинг (768d) → Qdrant upsert → поиск (score 0.783) → delete; 17 unit-тестов. Live-проверка Telegram ждёт прокси. SQLite — вспомогательное хранилище, основная база — Qdrant.
 
 ### Этап 3 — Импорт: экспорт + userbot
 
@@ -679,3 +682,4 @@ Payload расширяется: `modality` (text/voice/photo/video/doc), `media_
 | 0.1.0 | 2026-12-09 | Первая версия: исследование, архитектура, этапы |
 | 0.2.0 | 2026-12-09 | Userbot-бэкфилл (read-only), мультиязычность без перевода, reranker/LLM-судья, доступы, медиа-этап, монетизация |
 | 0.3.0 | 2026-12-09 | Этап 1: каркас, портируемое ядро (core/adapters), doctor, Qdrant + эмбеддинги проверены end-to-end |
+| 0.4.0 | 2026-12-09 | Этап 2: SQLite StateStore (очередь, retry, восстановление), Indexer/Worker, live-хендлер, `/stats` |

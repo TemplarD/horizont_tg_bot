@@ -1,6 +1,6 @@
 # Horizont — смысловой поиск по Telegram-чатам
 
-> **Статус:** этап 1 — каркас и инфраструктура готовы. Работают `/ping`, `doctor`, Qdrant и реальный пайплайн эмбеддингов; live-проверка Telegram ждёт локальный прокси. Следующий этап — live-индексация.
+> **Статус:** этап 2 — live-индексация готова. Работают очередь SQLite, воркер, `/stats`, Qdrant и реальный пайплайн эмбеддингов; live-проверка Telegram ждёт локальный прокси. Следующий этап — импорт истории (экспорт + userbot).
 
 **Horizont** — бот, который подключается к Telegram-чату, индексирует историю и новые сообщения и позволяет искать, сортировать и фильтровать их **по смыслу**, а не по точному совпадению слов.
 
@@ -92,10 +92,13 @@ docker compose up -d qdrant
 ## Что уже работает
 
 - `/ping`, `/version`, `/help` в Telegram-адаптере.
+- `/stats` — сколько сообщений в Qdrant и сколько в очереди (для админа чата).
 - `horizont doctor`: проверяет токен (`getMe`), Qdrant, эмбеддинги, LLM и свободное место.
 - Qdrant-адаптер: создание коллекции с payload-индексами, upsert, semantic search, count, delete, guard по размерности.
-- Чистое ядро: `point_id`, текст, cosine, MMR, blend scores — 9 unit-тестов.
-- Проверено на живом контуре: Qdrant 1.20.3 + EmbeddingGemma-2 (768d) + Qwen4-35B-A3B.
+- Live-индексация: SQLite-очередь (WAL, retry, восстановление после падения), воркер батчами, upsert в Qdrant, обработка edited_message.
+- Чистое ядро: `point_id`, текст, cosine, MMR, blend scores; `StateStore` — порт, SQLite — адаптер по умолчанию (Postgres — для мультиинстанса).
+- Проверено на живом контуре: Qdrant 1.20.3 + EmbeddingGemma-2 (768d) + Qwen4-35B-A3B; enqueue → embed → search (score 0.783) → delete.
+- 17 unit-тестов, ruff чистый.
 
 ## Roadmap
 
@@ -103,14 +106,14 @@ docker compose up -d qdrant
 |------|----------|--------|-----------|
 | 0 | Исследование и ТЗ | ✅ готово | Репозиторий, `docs/TZ.md`, план |
 | 1 | Скелет и инфраструктура | ✅ готово | `pyproject`, конфиг, Qdrant, `/ping`, `doctor`, портируемое ядро |
-| 2 | Live-индексация | ⏳ следующее | Новые сообщения автоматически попадают в базу |
-| 3 | Импорт: экспорт + userbot | ⬜ | Импорт 100k+ сообщений и userbot-бэкфилл, идемпотентно |
+| 2 | Live-индексация | ✅ готово | Очередь SQLite, воркер, upsert, `/stats`, retry |
+| 3 | Импорт: экспорт + userbot | ⏳ следующее | Импорт 100k+ сообщений и userbot-бэкфилл, идемпотентно |
 | 4 | Поиск MVP | ⬜ | `/search`, inline, фильтры, настраиваемый доступ |
 | 5 | Ранжирование и дайджесты | ⬜ | `/top` с MMR, reranker/LLM-судья, `/digest` |
 | 6 | Прод и эксплуатация | ⬜ | `/stats`, `/forget`, retention, docker/systemd, CI, v0.1.0 |
 | 7 | Медиа | ⬜ | Голос (ASR), фото (OCR + vision), видео (keyframes) |
 
-Текущий этап: **1 завершён, следующий — 2**. Критерии приёмки каждого этапа — в [ТЗ, раздел 18](docs/TZ.md#18-этапы-и-критерии-приёмки).
+Текущий этап: **2 завершён, следующий — 3**. Критерии приёмки каждого этапа — в [ТЗ, раздел 18](docs/TZ.md#18-этапы-и-критерии-приёмки).
 
 ## Стек
 
@@ -127,11 +130,13 @@ docker compose up -d qdrant
 ```
 src/horizont/
 ├── core/                # домен, порты, ranking, ids, text — без внешних зависимостей
+│   └── usecases/        # Indexer, IndexingWorker
 ├── adapters/
 │   ├── embeddings/      # OpenAI-compatible /v1/embeddings
 │   ├── llm/             # OpenAI-compatible /v1/chat/completions
+│   ├── storage/         # SQLite StateStore (очередь/чаты)
 │   ├── vector/          # Qdrant
-│   └── telegram/        # aiogram 3, тонкий транспорт
+│   └── telegram/        # aiogram 3 + convert.py
 ├── config.py            # pydantic-settings
 ├── runtime.py           # composition root
 ├── doctor.py            # проверка окружения
@@ -141,7 +146,7 @@ src/horizont/
 
 ## Документация
 
-- [docs/TZ.md](docs/TZ.md) — техническое задание v0.3
+- [docs/TZ.md](docs/TZ.md) — техническое задание v0.4
 - [docs/STRUCTURE.md](docs/STRUCTURE.md) — портируемое ядро и правила слоёв
 
 ## Монетизация

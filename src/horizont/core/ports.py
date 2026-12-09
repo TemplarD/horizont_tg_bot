@@ -78,6 +78,39 @@ class VectorStore(Protocol):
 
 
 @runtime_checkable
+class StateStore(Protocol):
+    """Queue and chat state; SQLite is the default, Postgres is a later adapter."""
+
+    async def initialize(self) -> None: ...
+
+    async def register_chat(
+        self,
+        chat_id: int,
+        title: str,
+        chat_type: str,
+        added_by: int | None = None,
+    ) -> None: ...
+
+    async def enqueue(self, message: ChatMessage) -> None: ...
+
+    async def claim_batch(self, limit: int) -> list[ChatMessage]: ...
+
+    async def complete(self, chat_id: int, message_id: int) -> None: ...
+
+    async def fail(
+        self,
+        chat_id: int,
+        message_id: int,
+        error: str,
+        max_attempts: int,
+    ) -> None: ...
+
+    async def pending_count(self, chat_id: int | None = None) -> int: ...
+
+    async def close(self) -> None: ...
+
+
+@runtime_checkable
 class HistoryProvider(Protocol):
     """Backfill source (export file or userbot)."""
 

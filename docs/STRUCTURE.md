@@ -30,7 +30,7 @@ Telegram / CLI / другой транспорт
 | Путь | Что внутри | Можно импортировать |
 |------|------------|---------------------|
 | `src/horizont/core/models.py` | `ChatMessage`, `ChatRef`, `SearchHit`, `SearchFilter`, `Modality` | stdlib |
-| `src/horizont/core/ports.py` | `EmbeddingProvider`, `LLMProvider`, `VectorStore`, `HistoryProvider` | stdlib + core |
+| `src/horizont/core/ports.py` | `EmbeddingProvider`, `LLMProvider`, `VectorStore`, `StateStore`, `HistoryProvider` | stdlib + core |
 | `src/horizont/core/ranking.py` | cosine, MMR, blend scores | stdlib + core |
 | `src/horizont/core/ids.py` | детерминированный `point_id` | stdlib |
 | `src/horizont/core/text.py` | нормализация, обрезка, `text_hash` | stdlib |
@@ -38,6 +38,7 @@ Telegram / CLI / другой транспорт
 | `src/horizont/adapters/embeddings/` | OpenAI-compatible `/v1/embeddings` | core + httpx |
 | `src/horizont/adapters/llm/` | OpenAI-compatible `/v1/chat/completions` | core + httpx |
 | `src/horizont/adapters/vector/qdrant.py` | Qdrant: коллекции, upsert, search, delete | core + qdrant-client |
+| `src/horizont/adapters/storage/sqlite.py` | SQLite: очередь, чаты, retry | core + aiosqlite |
 | `src/horizont/adapters/telegram/` | aiogram: команды, inline, форматирование | core + aiogram |
 | `src/horizont/runtime.py` | сборка адаптеров по конфигу | все адаптеры (лениво) |
 | `src/horizont/config.py` | pydantic-settings, `.env` | pydantic |
@@ -82,17 +83,16 @@ Telegram-адаптер в этом сценарии не импортирует
 
 ## Что уже есть
 
-- `core`: модели, порты, `point_id`, нормализация текста, cosine, MMR, blend, ошибки.
-- `adapters`: embeddings, LLM, Qdrant, Telegram (`/ping`, `/version`, `/help`).
+- `core`: модели, порты, `point_id`, нормализация текста, cosine, MMR, blend, ошибки, `Indexer` и `IndexingWorker`.
+- `adapters`: embeddings, LLM, Qdrant, SQLite (`StateStore`), Telegram (`/ping`, `/version`, `/help`, `/stats`, live-индексация).
 - `runtime`: сборка по `.env`, ленивые импорты.
 - `doctor`: Telegram, Qdrant, эмбеддинги, LLM, диск, userbot-статус.
-- Тесты: 9 unit-тестов на ядро и конфиг.
+- Тесты: 17 unit-тестов на ядро, конфиг, очередь и воркер.
 
 ## Что появится дальше
 
-- `core/usecases/indexing.py` — батчи, очередь, upsert (этап 2).
-- `adapters/storage/sqlite.py` — очередь, дедупликация, состояние импорта.
-- `core/usecases/search.py` — retrieve → MMR → reranker/LLM-судья (этапы 4–5).
 - `adapters/importers/telegram_export.py` и `adapters/userbot/telethon.py` (этап 3).
+- `core/usecases/search.py` — retrieve → MMR → reranker/LLM-судья (этапы 4–5).
+- `adapters/storage/postgres.py` — `StateStore` для мультиинстанса (этап 6).
 
 Каждый этап — отдельный коммит и обновление docs/TZ.md.

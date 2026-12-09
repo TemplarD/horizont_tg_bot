@@ -87,6 +87,12 @@ class Settings(BaseSettings):
     max_text_chars: int = 4000
     min_text_len: int = 3
 
+    # Live indexing
+    index_enabled: bool = True
+    index_batch_size: int = 32
+    index_poll_interval: float = 2.0
+    index_max_attempts: int = 3
+
     # Runtime
     data_dir: Path = Path("./data")
     log_level: str = "INFO"
