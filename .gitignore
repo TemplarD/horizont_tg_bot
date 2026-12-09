@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+
+# Секреты и окружение
+.env
+.env.*
+!.env.example
+*.session
+*.session-journal
+
+# Данные и экспорты
+data/
+imports/
+exports/
+*.result.json
+
+# Инструменты
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.idea/
+.vscode/
+.DS_Store
+*.log
