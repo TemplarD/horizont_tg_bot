@@ -38,6 +38,16 @@ def main(argv: list[str] | None = None) -> None:
         help="start a new import job instead of resuming",
     )
 
+    subparsers.add_parser("userbot-login", help="create a Telethon session (interactive)")
+
+    userbot_parser = subparsers.add_parser(
+        "userbot-backfill",
+        help="read-only history backfill through a Telethon userbot",
+    )
+    userbot_parser.add_argument("--chat", required=True, help="chat id or @username")
+    userbot_parser.add_argument("--limit", type=int, default=None, help="max messages to read")
+    userbot_parser.add_argument("--since", default=None, help="ISO date, e.g. 2025-01-01")
+
     args = parser.parse_args(argv)
 
     if args.command == "doctor":
@@ -54,6 +64,25 @@ def main(argv: list[str] | None = None) -> None:
                 chat_filter=args.chat,
                 batch_size=args.batch,
                 resume=not args.no_resume,
+            )
+        )
+        raise SystemExit(code)
+
+    if args.command == "userbot-login":
+        from horizont.userbot_cli import run_userbot_login
+
+        code = asyncio.run(run_userbot_login(Settings()))
+        raise SystemExit(code)
+
+    if args.command == "userbot-backfill":
+        from horizont.userbot_cli import run_userbot_backfill
+
+        code = asyncio.run(
+            run_userbot_backfill(
+                Settings(),
+                chat=args.chat,
+                limit=args.limit,
+                since=args.since,
             )
         )
         raise SystemExit(code)

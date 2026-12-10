@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from contextlib import suppress
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from aiogram import Bot, Dispatcher, F, Router
@@ -17,7 +19,9 @@ from aiogram.filters import Command
 from aiogram.types import ChatMemberAdministrator, ChatMemberOwner, Message
 
 from horizont import __version__
+from horizont.adapters.importers.telegram_export import iter_export_chats
 from horizont.adapters.telegram.convert import message_to_chat_message
+from horizont.core.usecases.importing import ImportProgress, ImportService
 
 if TYPE_CHECKING:
     from horizont.config import Settings
@@ -43,6 +47,76 @@ async def _is_chat_admin(message: Message, runtime: Runtime) -> bool:
     return isinstance(member, (ChatMemberOwner, ChatMemberAdministrator))
 
 
+async def _safe_edit(message: Message, text: str) -> None:
+    with suppress(Exception):
+        await message.edit_text(text)
+
+
+async def _run_import_task(
+    *,
+    runtime: Runtime,
+    path: Path,
+    chat_filter: str | None,
+    status: Message,
+) -> None:
+    service = ImportService(
+        runtime.indexer,
+        runtime.state,
+        batch_size=runtime.settings.index_batch_size,
+    )
+    reporting = True
+    last_report = 0.0
+    report_tasks: set[asyncio.Task[None]] = set()
+
+    def report(text: str) -> None:
+        nonlocal last_report
+        if not reporting:
+            return
+        now = time.monotonic()
+        if now - last_report < 2.0:
+            return
+        last_report = now
+        task = asyncio.create_task(_safe_edit(status, text))
+        report_tasks.add(task)
+        task.add_done_callback(report_tasks.discard)
+
+    try:
+        matched = 0
+        total = 0
+        for chat in iter_export_chats(path):
+            if chat_filter and str(chat.chat_id) != chat_filter:
+                continue
+            matched += 1
+            title = chat.title or str(chat.chat_id)
+            report(f"Импорт: {title}...")
+
+            def progress(update: ImportProgress, _title: str = title) -> None:
+                report(f"Импорт: {_title} — {update.processed} сообщений")
+
+            total += await service.import_chat(
+                chat,
+                file_name=str(path.resolve()),
+                progress=progress,
+            )
+
+        reporting = False
+        if report_tasks:
+            await asyncio.gather(*report_tasks, return_exceptions=True)
+        if matched == 0:
+            await _safe_edit(status, "В файле не найден этот чат.")
+            return
+        await _safe_edit(status, f"Импорт завершён: {total} сообщений.")
+    except Exception as exc:
+        reporting = False
+        if report_tasks:
+            await asyncio.gather(*report_tasks, return_exceptions=True)
+        log.exception("import failed")
+        await _safe_edit(status, f"Импорт не удался: {type(exc).__name__}: {exc}")
+    finally:
+        reporting = False
+        path.unlink(missing_ok=True)
+
+
 def build_router(runtime: Runtime) -> Router:
     router = Router(name="base")
 
@@ -61,7 +135,8 @@ def build_router(runtime: Runtime) -> Router:
             "Пока доступно:\n"
             "/ping — проверка живости\n"
             "/version — версия\n"
-            "/stats — что проиндексировано (админ чата)\n\n"
+            "/stats — что проиндексировано (админ чата)\n"
+            "/import — загрузить result.json (админ чата)\n\n"
             "Дальше: /search, /top, /digest."
         )
 
@@ -83,6 +158,56 @@ def build_router(runtime: Runtime) -> Router:
             f"В очереди: {pending}\n"
             f"Модель: {runtime.settings.embeddings_model} "
             f"({runtime.settings.embeddings_dim}d)"
+        )
+
+    @router.message(Command("import"))
+    async def import_command(message: Message) -> None:
+        if not await _is_chat_admin(message, runtime):
+            await message.answer("Импорт доступен администратору чата.")
+            return
+        await message.answer(
+            "Отправь JSON-экспорт Telegram Desktop (`result.json`) документом. "
+            f"Лимит: {runtime.settings.import_max_file_mb} МБ."
+        )
+
+    @router.message(F.document.file_name.endswith(".json"))
+    async def import_document(message: Message) -> None:
+        document = message.document
+        if document is None:
+            return
+        if not await _is_chat_admin(message, runtime):
+            await message.answer("Импорт доступен администратору чата.")
+            return
+
+        limit = runtime.settings.import_max_file_mb * 1024 * 1024
+        if (document.file_size or 0) > limit:
+            await message.answer(
+                f"Файл больше {runtime.settings.import_max_file_mb} МБ. "
+                "Большие экспорты загрузи через CLI: `horizont import --file ...`."
+            )
+            return
+
+        imports_dir = runtime.settings.data_dir / "imports"
+        imports_dir.mkdir(parents=True, exist_ok=True)
+        path = imports_dir / f"import_{message.chat.id}_{document.file_unique_id}.json"
+        status = await message.answer("Скачиваю файл...")
+        try:
+            await message.bot.download(document, destination=path)
+        except Exception:  # noqa: BLE001
+            log.exception("import download failed")
+            await status.edit_text("Не удалось скачать файл.")
+            return
+
+        await status.edit_text("Импорт начался...")
+        chat_filter = str(message.chat.id) if message.chat.type in GROUP_TYPES else None
+        asyncio.create_task(
+            _run_import_task(
+                runtime=runtime,
+                path=path,
+                chat_filter=chat_filter,
+                status=status,
+            ),
+            name="horizont-import",
         )
 
     @router.message(F.chat.type.in_(GROUP_TYPES))

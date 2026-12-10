@@ -41,6 +41,7 @@ Telegram / CLI / другой транспорт
 | `src/horizont/adapters/storage/sqlite.py` | SQLite: очередь, чаты, retry | core + aiosqlite |
 | `src/horizont/adapters/importers/telegram_export.py` | парсер Telegram Desktop JSON | core + ijson |
 | `src/horizont/adapters/telegram/` | aiogram: команды, inline, форматирование | core + aiogram |
+| `src/horizont/adapters/userbot/` | Telethon: read-only история, конвертация | core + telethon |
 | `src/horizont/runtime.py` | сборка адаптеров по конфигу | все адаптеры (лениво) |
 | `src/horizont/config.py` | pydantic-settings, `.env` | pydantic |
 | `src/horizont/doctor.py` | проверка окружения | adapters + httpx |
@@ -88,11 +89,11 @@ Telegram-адаптер в этом сценарии не импортирует
 - `adapters`: embeddings, LLM, Qdrant, SQLite (`StateStore`), парсер экспорта, Telegram (`/ping`, `/version`, `/help`, `/stats`, live-индексация).
 - `runtime`: сборка по `.env`, ленивые импорты.
 - `doctor`: Telegram, Qdrant, эмбеддинги, LLM, диск, userbot-статус.
-- Тесты: 21 unit-тест на ядро, конфиг, очередь, воркер и импорт.
+- Тесты: 24 unit-теста на ядро, конфиг, очередь, воркер, импорт и конвертацию userbot.
 
 ## Что появится дальше
 
-- Загрузка JSON через бота (`/import`, ≤20 МБ) и userbot-бэкфилл через Telethon (этап 3b).
+- ✅ Загрузка JSON через бота (`/import`, ≤20 МБ) и userbot-бэкфилл через Telethon (этап 3b).
 - `core/usecases/search.py` — retrieve → MMR → reranker/LLM-судья (этапы 4–5).
 - `adapters/storage/postgres.py` — `StateStore` для мультиинстанса (этап 6).
 

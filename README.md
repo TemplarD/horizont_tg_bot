@@ -1,6 +1,6 @@
 # Horizont — смысловой поиск по Telegram-чатам
 
-> **Статус:** этап 3a — импорт экспорта Telegram Desktop готов (CLI, стриминг, resume). Следующее: userbot-бэкфилл и загрузка JSON через бота. Бот и прокси запущены, `doctor` зелёный.
+> **Статус:** этап 3 завершён — импорт экспорта (CLI), загрузка JSON через бота (`/import`) и userbot-бэкфилл (Telethon, read-only). Бот и прокси запущены, `doctor` зелёный.
 
 **Horizont** — бот, который подключается к Telegram-чату, индексирует историю и новые сообщения и позволяет искать, сортировать и фильтровать их **по смыслу**, а не по точному совпадению слов.
 
@@ -88,6 +88,10 @@ docker compose up -d qdrant
 
 # импорт истории из Telegram Desktop JSON
 ~/.venvs/horizont/bin/horizont import --file result.json --chat "Название чата"
+
+# userbot: логин (интерактивно) и read-only бэкфилл
+~/.venvs/horizont/bin/horizont userbot-login
+~/.venvs/horizont/bin/horizont userbot-backfill --chat @username
 ```
 
 Если Docker Hub недоступен, можно запустить официальный бинарник Qdrant из GitHub Releases, указав `QDRANT__STORAGE__STORAGE_PATH` на большой диск. Docker-конфиг остаётся основным для нормальной сети.
@@ -96,14 +100,17 @@ docker compose up -d qdrant
 
 - `/ping`, `/version`, `/help` в Telegram-адаптере.
 - `/stats` — сколько сообщений в Qdrant и сколько в очереди (для админа чата).
+- `/import` — загрузка `result.json` документом ≤20 МБ; фон, прогресс, фильтр по чату для группового импорта.
+- `horizont userbot-login` и `horizont userbot-backfill --chat ...` — Telethon read-only, resume по `message_id`, FloodWait.
 - `horizont doctor`: проверяет токен (`getMe`), Qdrant, эмбеддинги, LLM и свободное место.
 - Qdrant-адаптер: создание коллекции с payload-индексами, upsert, semantic search, count, delete, guard по размерности.
 - Live-индексация: SQLite-очередь (WAL, retry, восстановление после падения), воркер батчами, upsert в Qdrant, обработка edited_message.
 - Импорт экспорта Telegram Desktop: CLI `horizont import --file result.json`, стриминг `ijson`, батчи, resume по `last_message_id`, прогресс. Мультичатный экспорт — по одному чату.
+- Проверка бот-импорта на fixture: 2 сообщения → Qdrant; `/import`-задача завершилась с итогом.
 - Чистое ядро: `point_id`, текст, cosine, MMR, blend scores; `StateStore` — порт, SQLite — адаптер по умолчанию (Postgres — для мультиинстанса).
 - Проверено на живом контуре: Qdrant 1.20.3 + EmbeddingGemma-2 (768d) + Qwen4-35B-A3B; enqueue → embed → search (score 0.783) → delete.
 - Telegram polling проверен через локальный прокси: бот стартует как @Horizont_TGBot и корректно останавливается.
-- 21 unit-тест, ruff чистый.
+- 24 unit-теста, ruff чистый.
 
 ## Roadmap
 
@@ -112,13 +119,13 @@ docker compose up -d qdrant
 | 0 | Исследование и ТЗ | ✅ готово | Репозиторий, `docs/TZ.md`, план |
 | 1 | Скелет и инфраструктура | ✅ готово | `pyproject`, конфиг, Qdrant, `/ping`, `doctor`, портируемое ядро |
 | 2 | Live-индексация | ✅ готово | Очередь SQLite, воркер, upsert, `/stats`, retry |
-| 3 | Импорт: экспорт + userbot | ⏳ в работе | Экспорт ✅; userbot и загрузка через бота — дальше |
+| 3 | Импорт: экспорт + userbot | ✅ готово | CLI-экспорт, `/import` в боте, userbot-бэкфилл (read-only); live userbot — после api_id |
 | 4 | Поиск MVP | ⬜ | `/search`, inline, фильтры, настраиваемый доступ |
 | 5 | Ранжирование и дайджесты | ⬜ | `/top` с MMR, reranker/LLM-судья, `/digest` |
 | 6 | Прод и эксплуатация | ⬜ | `/stats`, `/forget`, retention, docker/systemd, CI, v0.1.0 |
 | 7 | Медиа | ⬜ | Голос (ASR), фото (OCR + vision), видео (keyframes) |
 
-Текущий этап: **2 завершён, следующий — 3**. Критерии приёмки каждого этапа — в [ТЗ, раздел 18](docs/TZ.md#18-этапы-и-критерии-приёмки).
+Текущий этап: **3 завершён, следующий — 4: смысловой поиск**. Критерии приёмки каждого этапа — в [ТЗ, раздел 18](docs/TZ.md#18-этапы-и-критерии-приёмки).
 
 ## Стек
 
@@ -141,7 +148,8 @@ src/horizont/
 │   ├── llm/             # OpenAI-compatible /v1/chat/completions
 │   ├── storage/         # SQLite StateStore (очередь/чаты)
 │   ├── vector/          # Qdrant
-│   └── telegram/        # aiogram 3 + convert.py
+│   ├── telegram/        # aiogram 3 + convert.py
+│   └── userbot/         # Telethon read-only backfill
 ├── config.py            # pydantic-settings
 ├── runtime.py           # composition root
 ├── doctor.py            # проверка окружения
