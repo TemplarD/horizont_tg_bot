@@ -4,9 +4,9 @@
 |------|----------|
 | Проект | `horizont_tg_bot` |
 | Кодовое имя | **Horizont** («Горизонт») |
-| Версия ТЗ | 0.4.1 (черновик, дополняется) |
+| Версия ТЗ | 0.5.0 (черновик, дополняется) |
 | Дата | 2026-12-09 |
-| Статус | Этап 2 завершён: live-индексация, очередь, /stats; v0.4 |
+| Статус | Этап 3a завершён: импорт экспорта (CLI, resume); v0.5 |
 | Репозиторий | `https://github.com/TemplarD/horizont_tg_bot` |
 
 ---
@@ -473,6 +473,8 @@ MMR(d) = λ · sim(q, d) − (1 − λ) · max_{s ∈ S} sim(d, s)
 
 ## 12. Импорт экспорта
 
+> Этап 3a: CLI-импорт реализован (`horizont import`), включая resume и прогресс. Загрузка через бота и userbot — следующие шаги этапа 3.
+
 ### 12.1. Форматы
 
 Экспорт Telegram Desktop (JSON):
@@ -577,12 +579,12 @@ MMR(d) = λ · sim(q, d) − (1 − λ) · max_{s ∈ S} sim(d, s)
 - Реализовано: `StateStore` порт + SQLite-адаптер (WAL, retry, сброс `processing` после падения), `Indexer` + `IndexingWorker`, live-хендлер, `edited_message`, `/stats`.
 - **Приёмка:** end-to-end на живом контуре: enqueue → эмбеддинг (768d) → Qdrant upsert → поиск (score 0.783) → delete; 17 unit-тестов. Telegram проверен: @Horizont_TGBot, polling через локальный прокси запускается и корректно останавливается. SQLite — вспомогательное хранилище, основная база — Qdrant.
 
-### Этап 3 — Импорт: экспорт + userbot
+### Этап 3 — Импорт: экспорт + userbot (в работе)
 
-- CLI для одиночного и мультичатного экспорта, стриминг, resume, прогресс.
-- Бот-импорт ≤20 МБ.
-- Userbot-бэкфилл (Telethon, read-only): логин, `userbot-backfill`, FloodWait, resume по `message_id`.
-- **Приёмка:** чат на 100k сообщений импортирован; повторный импорт — 0 новых точек; прерывание/продолжение работает; userbot добирает историю без дублей.
+- ✅ CLI для одиночного и мультичатного экспорта: ijson-стриминг, батчи, resume по `last_message_id`, прогресс.
+- ⬜ Бот-импорт ≤20 МБ.
+- ⬜ Userbot-бэкфилл (Telethon, read-only): логин, `userbot-backfill`, FloodWait, resume по `message_id`.
+- **Приёмка:** экспорт-часть проверена на реальном fixture (2 сообщения → Qdrant, job `done`, resume-тест); импорт 100k+, бот-импорт и userbot — следующие шаги.
 
 ### Этап 4 — Поиск MVP
 
@@ -684,3 +686,4 @@ Payload расширяется: `modality` (text/voice/photo/video/doc), `media_
 | 0.3.0 | 2026-12-09 | Этап 1: каркас, портируемое ядро (core/adapters), doctor, Qdrant + эмбеддинги проверены end-to-end |
 | 0.4.0 | 2026-12-09 | Этап 2: SQLite StateStore (очередь, retry, восстановление), Indexer/Worker, live-хендлер, `/stats` |
 | 0.4.1 | 2026-12-09 | Telegram polling проверен (@Horizont_TGBot); `aiohttp-socks` для HTTP-прокси |
+| 0.5.0 | 2026-12-10 | Этап 3a: импорт экспорта Telegram Desktop (ijson, батчи, resume, прогресс) |

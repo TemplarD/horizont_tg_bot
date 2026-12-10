@@ -39,6 +39,7 @@ Telegram / CLI / другой транспорт
 | `src/horizont/adapters/llm/` | OpenAI-compatible `/v1/chat/completions` | core + httpx |
 | `src/horizont/adapters/vector/qdrant.py` | Qdrant: коллекции, upsert, search, delete | core + qdrant-client |
 | `src/horizont/adapters/storage/sqlite.py` | SQLite: очередь, чаты, retry | core + aiosqlite |
+| `src/horizont/adapters/importers/telegram_export.py` | парсер Telegram Desktop JSON | core + ijson |
 | `src/horizont/adapters/telegram/` | aiogram: команды, inline, форматирование | core + aiogram |
 | `src/horizont/runtime.py` | сборка адаптеров по конфигу | все адаптеры (лениво) |
 | `src/horizont/config.py` | pydantic-settings, `.env` | pydantic |
@@ -83,15 +84,15 @@ Telegram-адаптер в этом сценарии не импортирует
 
 ## Что уже есть
 
-- `core`: модели, порты, `point_id`, нормализация текста, cosine, MMR, blend, ошибки, `Indexer` и `IndexingWorker`.
-- `adapters`: embeddings, LLM, Qdrant, SQLite (`StateStore`), Telegram (`/ping`, `/version`, `/help`, `/stats`, live-индексация).
+- `core`: модели, порты, `point_id`, нормализация текста, cosine, MMR, blend, ошибки, `Indexer`, `IndexingWorker`, `ImportService`.
+- `adapters`: embeddings, LLM, Qdrant, SQLite (`StateStore`), парсер экспорта, Telegram (`/ping`, `/version`, `/help`, `/stats`, live-индексация).
 - `runtime`: сборка по `.env`, ленивые импорты.
 - `doctor`: Telegram, Qdrant, эмбеддинги, LLM, диск, userbot-статус.
-- Тесты: 17 unit-тестов на ядро, конфиг, очередь и воркер.
+- Тесты: 21 unit-тест на ядро, конфиг, очередь, воркер и импорт.
 
 ## Что появится дальше
 
-- `adapters/importers/telegram_export.py` и `adapters/userbot/telethon.py` (этап 3).
+- Загрузка JSON через бота (`/import`, ≤20 МБ) и userbot-бэкфилл через Telethon (этап 3b).
 - `core/usecases/search.py` — retrieve → MMR → reranker/LLM-судья (этапы 4–5).
 - `adapters/storage/postgres.py` — `StateStore` для мультиинстанса (этап 6).
 

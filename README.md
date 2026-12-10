@@ -1,6 +1,6 @@
 # Horizont — смысловой поиск по Telegram-чатам
 
-> **Статус:** этап 2 — live-индексация готова. Работают очередь SQLite, воркер, `/stats`, Qdrant и реальный пайплайн эмбеддингов; Telegram polling проверен (@Horizont_TGBot). Следующий этап — импорт истории (экспорт + userbot).
+> **Статус:** этап 3a — импорт экспорта Telegram Desktop готов (CLI, стриминг, resume). Следующее: userbot-бэкфилл и загрузка JSON через бота. Бот и прокси запущены, `doctor` зелёный.
 
 **Horizont** — бот, который подключается к Telegram-чату, индексирует историю и новые сообщения и позволяет искать, сортировать и фильтровать их **по смыслу**, а не по точному совпадению слов.
 
@@ -85,6 +85,9 @@ docker compose up -d qdrant
 
 ~/.venvs/horizont/bin/horizont doctor
 ~/.venvs/horizont/bin/horizont run
+
+# импорт истории из Telegram Desktop JSON
+~/.venvs/horizont/bin/horizont import --file result.json --chat "Название чата"
 ```
 
 Если Docker Hub недоступен, можно запустить официальный бинарник Qdrant из GitHub Releases, указав `QDRANT__STORAGE__STORAGE_PATH` на большой диск. Docker-конфиг остаётся основным для нормальной сети.
@@ -96,10 +99,11 @@ docker compose up -d qdrant
 - `horizont doctor`: проверяет токен (`getMe`), Qdrant, эмбеддинги, LLM и свободное место.
 - Qdrant-адаптер: создание коллекции с payload-индексами, upsert, semantic search, count, delete, guard по размерности.
 - Live-индексация: SQLite-очередь (WAL, retry, восстановление после падения), воркер батчами, upsert в Qdrant, обработка edited_message.
+- Импорт экспорта Telegram Desktop: CLI `horizont import --file result.json`, стриминг `ijson`, батчи, resume по `last_message_id`, прогресс. Мультичатный экспорт — по одному чату.
 - Чистое ядро: `point_id`, текст, cosine, MMR, blend scores; `StateStore` — порт, SQLite — адаптер по умолчанию (Postgres — для мультиинстанса).
 - Проверено на живом контуре: Qdrant 1.20.3 + EmbeddingGemma-2 (768d) + Qwen4-35B-A3B; enqueue → embed → search (score 0.783) → delete.
 - Telegram polling проверен через локальный прокси: бот стартует как @Horizont_TGBot и корректно останавливается.
-- 17 unit-тестов, ruff чистый.
+- 21 unit-тест, ruff чистый.
 
 ## Roadmap
 
@@ -108,7 +112,7 @@ docker compose up -d qdrant
 | 0 | Исследование и ТЗ | ✅ готово | Репозиторий, `docs/TZ.md`, план |
 | 1 | Скелет и инфраструктура | ✅ готово | `pyproject`, конфиг, Qdrant, `/ping`, `doctor`, портируемое ядро |
 | 2 | Live-индексация | ✅ готово | Очередь SQLite, воркер, upsert, `/stats`, retry |
-| 3 | Импорт: экспорт + userbot | ⏳ следующее | Импорт 100k+ сообщений и userbot-бэкфилл, идемпотентно |
+| 3 | Импорт: экспорт + userbot | ⏳ в работе | Экспорт ✅; userbot и загрузка через бота — дальше |
 | 4 | Поиск MVP | ⬜ | `/search`, inline, фильтры, настраиваемый доступ |
 | 5 | Ранжирование и дайджесты | ⬜ | `/top` с MMR, reranker/LLM-судья, `/digest` |
 | 6 | Прод и эксплуатация | ⬜ | `/stats`, `/forget`, retention, docker/systemd, CI, v0.1.0 |
@@ -147,7 +151,7 @@ src/horizont/
 
 ## Документация
 
-- [docs/TZ.md](docs/TZ.md) — техническое задание v0.4
+- [docs/TZ.md](docs/TZ.md) — техническое задание v0.5
 - [docs/STRUCTURE.md](docs/STRUCTURE.md) — портируемое ядро и правила слоёв
 
 ## Монетизация

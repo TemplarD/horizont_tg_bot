@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
+from pathlib import Path
 
 from horizont import __version__
 from horizont.config import Settings
@@ -24,10 +25,37 @@ def main(argv: list[str] | None = None) -> None:
     doctor_parser = subparsers.add_parser("doctor", help="check config and providers")
     doctor_parser.add_argument("--skip-llm", action="store_true", help="do not call the LLM")
 
+    import_parser = subparsers.add_parser(
+        "import",
+        help="import a Telegram Desktop JSON export",
+    )
+    import_parser.add_argument("--file", required=True, type=Path, help="path to result.json")
+    import_parser.add_argument("--chat", default=None, help="chat id or title substring")
+    import_parser.add_argument("--batch", type=int, default=64, help="messages per embedding batch")
+    import_parser.add_argument(
+        "--no-resume",
+        action="store_true",
+        help="start a new import job instead of resuming",
+    )
+
     args = parser.parse_args(argv)
 
     if args.command == "doctor":
         code = asyncio.run(run_doctor(Settings(), skip_llm=args.skip_llm))
+        raise SystemExit(code)
+
+    if args.command == "import":
+        from horizont.import_cli import run_import
+
+        code = asyncio.run(
+            run_import(
+                Settings(),
+                path=args.file,
+                chat_filter=args.chat,
+                batch_size=args.batch,
+                resume=not args.no_resume,
+            )
+        )
         raise SystemExit(code)
 
     if args.command in (None, "run"):

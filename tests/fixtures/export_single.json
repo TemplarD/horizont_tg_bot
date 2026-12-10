@@ -1,0 +1,44 @@
+{
+  "name": "Test Chat",
+  "type": "private_supergroup",
+  "id": 1234567890,
+  "messages": [
+    {
+      "id": 1,
+      "type": "message",
+      "date": "2025-01-01T12:00:00",
+      "date_unixtime": "1735732800",
+      "from": "Alice",
+      "from_id": "user111",
+      "text": "Hello world"
+    },
+    {
+      "id": 2,
+      "type": "message",
+      "date": "2025-01-01T12:01:00",
+      "date_unixtime": "1735732860",
+      "from": "Bob",
+      "from_id": "user222",
+      "text": [
+        "https://example.com",
+        " and text"
+      ]
+    },
+    {
+      "id": 3,
+      "type": "service",
+      "date": "2025-01-01T12:02:00",
+      "date_unixtime": "1735732920",
+      "text": "Alice joined the group"
+    },
+    {
+      "id": 4,
+      "type": "message",
+      "date": "2025-01-01T12:03:00",
+      "date_unixtime": "1735732980",
+      "from": "Alice",
+      "from_id": "user111",
+      "text": ""
+    }
+  ]
+}

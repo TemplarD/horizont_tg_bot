@@ -1,0 +1,39 @@
+{
+  "chats": {
+    "list": [
+      {
+        "name": "Chat One",
+        "type": "private_supergroup",
+        "id": 111,
+        "messages": [
+          {
+            "id": 1,
+            "type": "message",
+            "date": "2025-01-01T12:00:00",
+            "date_unixtime": "1735732800",
+            "from": "Alice",
+            "from_id": "user1",
+            "text": "first chat message"
+          }
+        ]
+      },
+      {
+        "name": "Channel Two",
+        "type": "public_channel",
+        "id": 222,
+        "username": "bchan",
+        "messages": [
+          {
+            "id": 7,
+            "type": "message",
+            "date": "2025-01-01T12:05:00",
+            "date_unixtime": "1735733100",
+            "from": "Bob",
+            "from_id": "user2",
+            "text": "second chat message"
+          }
+        ]
+      }
+    ]
+  }
+}

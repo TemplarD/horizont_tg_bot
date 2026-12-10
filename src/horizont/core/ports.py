@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Sequence
 from typing import Literal, Protocol, runtime_checkable
 
-from .models import ChatMessage, ChatRef, SearchFilter, SearchHit
+from .models import ChatMessage, ChatRef, ImportJob, SearchFilter, SearchHit
 
 
 @runtime_checkable
@@ -106,6 +106,29 @@ class StateStore(Protocol):
     ) -> None: ...
 
     async def pending_count(self, chat_id: int | None = None) -> int: ...
+
+    async def create_import_job(self, file_name: str, chat_id: int | None) -> int: ...
+
+    async def find_resumable_job(
+        self,
+        file_name: str,
+        chat_id: int | None,
+    ) -> ImportJob | None: ...
+
+    async def update_import_job(
+        self,
+        job_id: int,
+        *,
+        processed: int,
+        last_message_id: int | None,
+    ) -> None: ...
+
+    async def finish_import_job(
+        self,
+        job_id: int,
+        status: str,
+        error: str | None = None,
+    ) -> None: ...
 
     async def close(self) -> None: ...
 

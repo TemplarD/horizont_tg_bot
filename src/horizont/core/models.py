@@ -6,6 +6,7 @@ aiogram, Qdrant, Telethon or httpx installed.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Literal
@@ -107,3 +108,24 @@ class SearchHit:
     message: ChatMessage
     score: float
     vector: tuple[float, ...] | None = None
+
+
+@dataclass(slots=True)
+class ImportChat:
+    """A chat yielded by an export parser, already in domain form."""
+
+    chat_id: int
+    title: str
+    chat_type: str
+    username: str | None
+    messages: Iterable[ChatMessage]
+
+
+@dataclass(slots=True)
+class ImportJob:
+    id: int
+    file_name: str
+    chat_id: int | None
+    status: str
+    processed: int
+    last_message_id: int | None
