@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from horizont.config import Settings
 from horizont.core.ports import EmbeddingProvider, LLMProvider, StateStore, VectorStore
 from horizont.core.usecases.indexing import Indexer, IndexingWorker
+from horizont.core.usecases.searching import SearchService
 
 
 @dataclass
@@ -22,6 +23,7 @@ class Runtime:
     state: StateStore
     indexer: Indexer
     indexing_worker: IndexingWorker
+    search: SearchService
 
     async def close(self) -> None:
         await self.embeddings.close()
@@ -73,6 +75,12 @@ def build_runtime(settings: Settings) -> Runtime:
         poll_interval=settings.index_poll_interval,
         max_attempts=settings.index_max_attempts,
     )
+    search = SearchService(
+        embeddings,
+        vector_store,
+        top_n=settings.search_top_n,
+        min_score=settings.search_min_score,
+    )
     return Runtime(
         settings=settings,
         embeddings=embeddings,
@@ -81,4 +89,5 @@ def build_runtime(settings: Settings) -> Runtime:
         state=state,
         indexer=indexer,
         indexing_worker=worker,
+        search=search,
     )

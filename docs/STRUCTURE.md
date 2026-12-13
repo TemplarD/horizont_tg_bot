@@ -34,6 +34,7 @@ Telegram / CLI / другой транспорт
 | `src/horizont/core/ranking.py` | cosine, MMR, blend scores | stdlib + core |
 | `src/horizont/core/ids.py` | детерминированный `point_id` | stdlib |
 | `src/horizont/core/text.py` | нормализация, обрезка, `text_hash` | stdlib |
+| `src/horizont/core/usecases/searching.py` | `SearchService`: embed → Qdrant → min score | core |
 | `src/horizont/core/errors.py` | ошибки домена | stdlib |
 | `src/horizont/adapters/embeddings/` | OpenAI-compatible `/v1/embeddings` | core + httpx |
 | `src/horizont/adapters/llm/` | OpenAI-compatible `/v1/chat/completions` | core + httpx |
@@ -45,7 +46,7 @@ Telegram / CLI / другой транспорт
 | `src/horizont/runtime.py` | сборка адаптеров по конфигу | все адаптеры (лениво) |
 | `src/horizont/config.py` | pydantic-settings, `.env` | pydantic |
 | `src/horizont/doctor.py` | проверка окружения | adapters + httpx |
-| `src/horizont/cli.py` | `run`, `doctor` | runtime/doctor |
+| `src/horizont/cli.py` | `run`, `doctor`, `import`, `userbot-*` | runtime/doctor |
 
 ## Правила
 
@@ -85,16 +86,17 @@ Telegram-адаптер в этом сценарии не импортирует
 
 ## Что уже есть
 
-- `core`: модели, порты, `point_id`, нормализация текста, cosine, MMR, blend, ошибки, `Indexer`, `IndexingWorker`, `ImportService`.
-- `adapters`: embeddings, LLM, Qdrant, SQLite (`StateStore`), парсер экспорта, Telegram (`/ping`, `/version`, `/help`, `/stats`, live-индексация).
+- `core`: модели, порты, `point_id`, нормализация текста, cosine, MMR, blend, ошибки, `Indexer`, `IndexingWorker`, `ImportService`, `SearchService`.
+- `adapters`: embeddings, LLM, Qdrant, SQLite (`StateStore`), парсер экспорта, Telegram (`/ping`, `/version`, `/help`, `/stats`, `/search`, `/settings`, inline, live-индексация).
 - `runtime`: сборка по `.env`, ленивые импорты.
 - `doctor`: Telegram, Qdrant, эмбеддинги, LLM, диск, userbot-статус.
-- Тесты: 24 unit-теста на ядро, конфиг, очередь, воркер, импорт и конвертацию userbot.
+- Тесты: 29 unit-тестов на ядро, конфиг, очередь, воркер, импорт, поиск и конвертацию userbot.
 
 ## Что появится дальше
 
 - ✅ Загрузка JSON через бота (`/import`, ≤20 МБ) и userbot-бэкфилл через Telethon (этап 3b).
-- `core/usecases/search.py` — retrieve → MMR → reranker/LLM-судья (этапы 4–5).
+- ✅ `core/usecases/searching.py` — поиск MVP и `/search` (этап 4).
+- `core/usecases/ranking.py` — MMR, reranker/LLM-судья, `/top` и `/digest` (этап 5).
 - `adapters/storage/postgres.py` — `StateStore` для мультиинстанса (этап 6).
 
 Каждый этап — отдельный коммит и обновление docs/TZ.md.

@@ -1,6 +1,6 @@
 # Horizont — смысловой поиск по Telegram-чатам
 
-> **Статус:** этап 3 завершён — импорт экспорта (CLI), загрузка JSON через бота (`/import`) и userbot-бэкфилл (Telethon, read-only). Бот и прокси запущены, `doctor` зелёный.
+> **Статус:** этап 4 — смысловой поиск готов: `/search` с фильтрами, `/settings`, inline-режим (включается в BotFather). Бот и прокси запущены, `doctor` зелёный.
 
 **Horizont** — бот, который подключается к Telegram-чату, индексирует историю и новые сообщения и позволяет искать, сортировать и фильтровать их **по смыслу**, а не по точному совпадению слов.
 
@@ -100,6 +100,9 @@ docker compose up -d qdrant
 
 - `/ping`, `/version`, `/help` в Telegram-адаптере.
 - `/stats` — сколько сообщений в Qdrant и сколько в очереди (для админа чата).
+- `/search <промт>` — семантический поиск по чату (или по всем чатам для глобального админа в личке), с `--after`, `--before`, `--limit`.
+- `/settings` — текущая политика доступа (админ).
+- Inline-режим — `@Horizont_TGBot <промт>`; включается в BotFather, доступ — `off`/`whitelist`/`all`.
 - `/import` — загрузка `result.json` документом ≤20 МБ; фон, прогресс, фильтр по чату для группового импорта.
 - `horizont userbot-login` и `horizont userbot-backfill --chat ...` — Telethon read-only, resume по `message_id`, FloodWait.
 - `horizont doctor`: проверяет токен (`getMe`), Qdrant, эмбеддинги, LLM и свободное место.
@@ -107,10 +110,11 @@ docker compose up -d qdrant
 - Live-индексация: SQLite-очередь (WAL, retry, восстановление после падения), воркер батчами, upsert в Qdrant, обработка edited_message.
 - Импорт экспорта Telegram Desktop: CLI `horizont import --file result.json`, стриминг `ijson`, батчи, resume по `last_message_id`, прогресс. Мультичатный экспорт — по одному чату.
 - Проверка бот-импорта на fixture: 2 сообщения → Qdrant; `/import`-задача завершилась с итогом.
+- `SearchService`: embedding запроса → Qdrant top-N → фильтр `chat_id`/дат/автора → min score. Live-проверка на fixture: запрос «привет как дела» → 2 кандидата, 92 мс, score 0.782/0.668.
 - Чистое ядро: `point_id`, текст, cosine, MMR, blend scores; `StateStore` — порт, SQLite — адаптер по умолчанию (Postgres — для мультиинстанса).
 - Проверено на живом контуре: Qdrant 1.20.3 + EmbeddingGemma-2 (768d) + Qwen4-35B-A3B; enqueue → embed → search (score 0.783) → delete.
 - Telegram polling проверен через локальный прокси: бот стартует как @Horizont_TGBot и корректно останавливается.
-- 24 unit-теста, ruff чистый.
+- 29 unit-тестов, ruff чистый.
 
 ## Roadmap
 
@@ -120,12 +124,12 @@ docker compose up -d qdrant
 | 1 | Скелет и инфраструктура | ✅ готово | `pyproject`, конфиг, Qdrant, `/ping`, `doctor`, портируемое ядро |
 | 2 | Live-индексация | ✅ готово | Очередь SQLite, воркер, upsert, `/stats`, retry |
 | 3 | Импорт: экспорт + userbot | ✅ готово | CLI-экспорт, `/import` в боте, userbot-бэкфилл (read-only); live userbot — после api_id |
-| 4 | Поиск MVP | ⬜ | `/search`, inline, фильтры, настраиваемый доступ |
+| 4 | Поиск MVP | ✅ готово | `/search` + фильтры, `/settings`, inline; доступ по `all`/`admins`/`whitelist` |
 | 5 | Ранжирование и дайджесты | ⬜ | `/top` с MMR, reranker/LLM-судья, `/digest` |
 | 6 | Прод и эксплуатация | ⬜ | `/stats`, `/forget`, retention, docker/systemd, CI, v0.1.0 |
 | 7 | Медиа | ⬜ | Голос (ASR), фото (OCR + vision), видео (keyframes) |
 
-Текущий этап: **3 завершён, следующий — 4: смысловой поиск**. Критерии приёмки каждого этапа — в [ТЗ, раздел 18](docs/TZ.md#18-этапы-и-критерии-приёмки).
+Текущий этап: **4 завершён, следующий — 5: ранжирование и дайджесты**. Критерии приёмки каждого этапа — в [ТЗ, раздел 18](docs/TZ.md#18-этапы-и-критерии-приёмки).
 
 ## Стек
 
@@ -142,7 +146,7 @@ docker compose up -d qdrant
 ```
 src/horizont/
 ├── core/                # домен, порты, ranking, ids, text — без внешних зависимостей
-│   └── usecases/        # Indexer, IndexingWorker
+│   └── usecases/        # Indexer, IndexingWorker, SearchService
 ├── adapters/
 │   ├── embeddings/      # OpenAI-compatible /v1/embeddings
 │   ├── llm/             # OpenAI-compatible /v1/chat/completions

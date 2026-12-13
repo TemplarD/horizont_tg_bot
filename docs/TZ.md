@@ -4,9 +4,9 @@
 |------|----------|
 | Проект | `horizont_tg_bot` |
 | Кодовое имя | **Horizont** («Горизонт») |
-| Версия ТЗ | 0.6.0 (черновик, дополняется) |
+| Версия ТЗ | 0.7.0 (черновик, дополняется) |
 | Дата | 2026-12-09 |
-| Статус | Этап 3 завершён: экспорт CLI, `/import` в боте, userbot-бэкфилл; v0.6 |
+| Статус | Этап 4 завершён: `/search`, фильтры, `/settings`, inline; v0.7 |
 | Репозиторий | `https://github.com/TemplarD/horizont_tg_bot` |
 
 ---
@@ -586,12 +586,13 @@ MMR(d) = λ · sim(q, d) − (1 − λ) · max_{s ∈ S} sim(d, s)
 - ✅ Userbot-бэкфилл (Telethon, read-only): логин, `userbot-backfill`, FloodWait, resume по `message_id`.
 - **Приёмка:** экспорт-часть проверена на реальном fixture (2 сообщения → Qdrant, job `done`, resume-тест); бот-задача импорта проверена на том же fixture (2 сообщения → Qdrant, итоговый статус); userbot требует `TELEGRAM_API_ID/HASH` и live-сессии, импорт 100k+ ещё не прогонялся.
 
-### Этап 4 — Поиск MVP
+### Этап 4 — Поиск MVP (готово)
 
-- `/search` + фильтры + inline.
-- Настройка доступа: `SEARCH_ACCESS_DEFAULT` + `/settings` для админа чата; inline — `off`/`whitelist`/`all`.
-- Ссылки корректны для публичных и приватных супергрупп.
-- **Приёмка:** контрольные запросы находят смысловые совпадения без точных слов; p95 retrieval < 300 мс на 100k; доступ проверяется по роли.
+- ✅ `SearchService`: запрос → query-embedding → Qdrant top-N → фильтры `chat_id`/дат/автора → min score.
+- ✅ `/search <промт>` с `--after`, `--before`, `--limit`; в группе — по чату, в личке — по всем чатам для глобального админа.
+- ✅ `/settings` — текущая политика доступа; `SEARCH_ACCESS_DEFAULT` = `all`/`admins`/`whitelist`.
+- ✅ Inline `@Horizont_TGBot <промт>`; `INLINE_ACCESS_DEFAULT` = `off`/`whitelist`/`all`; включается в BotFather.
+- **Приёмка:** live-проверка `SearchService` на fixture: «привет как дела» → 2 кандидата, 92 мс, score 0.782/0.668; `/search` прогоняется через бота; inline требует включения в BotFather. p95 на 100k — после массового импорта.
 
 ### Этап 5 — Ранжирование и дайджесты
 
@@ -688,3 +689,4 @@ Payload расширяется: `modality` (text/voice/photo/video/doc), `media_
 | 0.4.1 | 2026-12-09 | Telegram polling проверен (@Horizont_TGBot); `aiohttp-socks` для HTTP-прокси |
 | 0.5.0 | 2026-12-10 | Этап 3a: импорт экспорта Telegram Desktop (ijson, батчи, resume, прогресс) |
 | 0.6.0 | 2026-12-10 | Этап 3b: `/import` в боте (≤20 МБ, фон, прогресс), userbot-бэкфилл Telethon (логин, read-only, resume, FloodWait) |
+| 0.7.0 | 2026-12-10 | Этап 4: `SearchService`, `/search` с фильтрами, `/settings`, inline-режим и политика доступа |

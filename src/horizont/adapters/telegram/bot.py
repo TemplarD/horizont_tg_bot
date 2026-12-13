@@ -7,21 +7,34 @@ and transport details live here so other projects can reuse the core.
 from __future__ import annotations
 
 import asyncio
+import html
 import logging
+import shlex
 import time
 from contextlib import suppress
+from datetime import UTC, date, datetime
+from datetime import time as dt_time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.filters import Command
-from aiogram.types import ChatMemberAdministrator, ChatMemberOwner, Message
+from aiogram.types import (
+    ChatMemberAdministrator,
+    ChatMemberOwner,
+    InlineQuery,
+    InlineQueryResultArticle,
+    InputTextMessageContent,
+    Message,
+)
 
 from horizont import __version__
 from horizont.adapters.importers.telegram_export import iter_export_chats
 from horizont.adapters.telegram.convert import message_to_chat_message
+from horizont.core.models import SearchHit
 from horizont.core.usecases.importing import ImportProgress, ImportService
+from horizont.core.usecases.searching import SearchResult
 
 if TYPE_CHECKING:
     from horizont.config import Settings
@@ -45,6 +58,143 @@ async def _is_chat_admin(message: Message, runtime: Runtime) -> bool:
     except Exception:  # noqa: BLE001 - permissions are best-effort
         return False
     return isinstance(member, (ChatMemberOwner, ChatMemberAdministrator))
+
+
+def _clip(text: str, limit: int) -> str:
+    compact = " ".join(text.split())
+    if len(compact) <= limit:
+        return compact
+    return compact[: limit - 1].rstrip() + "…"
+
+
+def _parse_date(value: str) -> int:
+    parsed = date.fromisoformat(value)
+    return int(datetime.combine(parsed, dt_time.min, tzinfo=UTC).timestamp())
+
+
+def _parse_search_args(
+    raw: str,
+    default_limit: int,
+) -> tuple[str, int, int | None, int | None]:
+    """Parse /search flags without forcing users to quote natural language."""
+    try:
+        tokens = shlex.split(raw)
+    except ValueError:
+        tokens = raw.split()
+
+    query_parts: list[str] = []
+    limit = default_limit
+    date_from: int | None = None
+    date_to: int | None = None
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token.startswith("--") and "=" in token:
+            name, value = token[2:].split("=", 1)
+        elif token.startswith("--") and index + 1 < len(tokens):
+            name, value = token[2:], tokens[index + 1]
+            index += 1
+        else:
+            query_parts.append(token)
+            index += 1
+            continue
+
+        if name == "limit":
+            try:
+                limit = max(1, min(20, int(value)))
+            except ValueError as exc:
+                raise ValueError("--limit должен быть числом от 1 до 20") from exc
+        elif name == "after":
+            try:
+                date_from = _parse_date(value)
+            except ValueError as exc:
+                raise ValueError("--after должен быть датой YYYY-MM-DD") from exc
+        elif name == "before":
+            try:
+                date_to = _parse_date(value)
+            except ValueError as exc:
+                raise ValueError("--before должен быть датой YYYY-MM-DD") from exc
+        else:
+            query_parts.append(token)
+        index += 1
+
+    return " ".join(query_parts).strip(), limit, date_from, date_to
+
+
+async def _has_search_access(message: Message, runtime: Runtime) -> bool:
+    user = message.from_user
+    if user is None:
+        return False
+    if user.id in runtime.settings.admin_id_list:
+        return True
+    policy = runtime.settings.search_access_default
+    if policy == "all":
+        return True
+    if policy == "whitelist":
+        return user.id in runtime.settings.search_whitelist_id_list
+    return await _is_chat_admin(message, runtime)
+
+
+def _has_inline_access(user_id: int, runtime: Runtime) -> bool:
+    if user_id in runtime.settings.admin_id_list:
+        return True
+    policy = runtime.settings.inline_access_default
+    if policy == "off":
+        return False
+    if policy == "all":
+        return True
+    return user_id in runtime.settings.inline_whitelist_id_list
+
+
+def _format_hit(index: int, hit: SearchHit) -> str:
+    message = hit.message
+    author = html.escape(message.author_name or message.author_id)
+    header = f"<b>{index}. {author}</b>"
+    if message.date_ts:
+        when = datetime.fromtimestamp(message.date_ts, tz=UTC).strftime("%d.%m.%Y")
+        header += f" · {when}"
+    header += f" · <code>{hit.score:.2f}</code>"
+    body = html.escape(_clip(message.text, 280))
+    block = f"{header}\n{body}"
+    if message.permalink:
+        href = html.escape(message.permalink, quote=True)
+        block += f' · <a href="{href}">открыть</a>'
+    return block
+
+
+def _format_search_results(result: SearchResult, max_chars: int = 3900) -> str:
+    query = html.escape(_clip(result.query, 80))
+    header = (
+        f"🔎 <b>{query}</b>\n"
+        f"<code>{len(result.hits)} из {result.scanned} · {result.took_ms} мс</code>"
+    )
+    blocks: list[str] = []
+    for index, hit in enumerate(result.hits, start=1):
+        block = _format_hit(index, hit)
+        candidate = "\n\n".join([header, *blocks, block])
+        if len(candidate) > max_chars:
+            break
+        blocks.append(block)
+    return "\n\n".join([header, *blocks]) if blocks else header
+
+
+def _format_inline_message(hit: SearchHit) -> str:
+    message = hit.message
+    author = html.escape(message.author_name or message.author_id)
+    when = (
+        datetime.fromtimestamp(message.date_ts, tz=UTC).strftime("%d.%m.%Y")
+        if message.date_ts
+        else ""
+    )
+    header = f"<b>{author}</b>"
+    if when:
+        header += f" · {when}"
+    body = html.escape(_clip(message.text, 600))
+    text = f"{header}\n\n{body}\n\n<code>score {hit.score:.2f}</code>"
+    if message.permalink:
+        href = html.escape(message.permalink, quote=True)
+        text += f'\n<a href="{href}">Открыть сообщение</a>'
+    return text[:4000]
 
 
 async def _safe_edit(message: Message, text: str) -> None:
@@ -136,8 +286,11 @@ def build_router(runtime: Runtime) -> Router:
             "/ping — проверка живости\n"
             "/version — версия\n"
             "/stats — что проиндексировано (админ чата)\n"
-            "/import — загрузить result.json (админ чата)\n\n"
-            "Дальше: /search, /top, /digest."
+            "/import — загрузить result.json (админ чата)\n"
+            "/search <промт> — смысловой поиск\n"
+            "/settings — текущие права (админ)\n"
+            "Inline: @Horizont_TGBot <промт> — если включён в BotFather.\n\n"
+            "Дальше: /top, /digest."
         )
 
     @router.message(Command("stats"))
@@ -158,6 +311,82 @@ def build_router(runtime: Runtime) -> Router:
             f"В очереди: {pending}\n"
             f"Модель: {runtime.settings.embeddings_model} "
             f"({runtime.settings.embeddings_dim}d)"
+        )
+
+    @router.message(Command("settings"))
+    async def settings_handler(message: Message) -> None:
+        if not await _is_chat_admin(message, runtime):
+            await message.answer("Настройки доступны администратору чата.")
+            return
+        settings = runtime.settings
+        await message.answer(
+            f"Поиск: {settings.search_access_default}\n"
+            f"Inline: {settings.inline_access_default}\n"
+            f"Результатов: {settings.search_results}, кандидатов: {settings.search_top_n}, "
+            f"min score: {settings.search_min_score}"
+        )
+
+    @router.message(Command("search"))
+    async def search_handler(message: Message) -> None:
+        user = message.from_user
+        if user is None:
+            return
+        if not await _has_search_access(message, runtime):
+            await message.answer(
+                "Смысловой поиск сейчас доступен по настройке доступа "
+                f"`{runtime.settings.search_access_default}`."
+            )
+            return
+        if message.chat.type not in GROUP_TYPES and user.id not in runtime.settings.admin_id_list:
+            await message.answer(
+                "В личке поиск доступен только глобальному админу; добавь бота в группу."
+            )
+            return
+
+        raw = (message.text or "").partition(" ")[2].strip()
+        if not raw:
+            await message.answer(
+                "Напиши: /search <что искать> "
+                "[--after YYYY-MM-DD] [--before YYYY-MM-DD] [--limit N]"
+            )
+            return
+
+        try:
+            query, limit, date_from, date_to = _parse_search_args(
+                raw,
+                runtime.settings.search_results,
+            )
+        except ValueError as exc:
+            await message.answer(str(exc))
+            return
+        if not query:
+            await message.answer("Пустой запрос: добавь текст после /search.")
+            return
+
+        scope = message.chat.id if message.chat.type in GROUP_TYPES else None
+        try:
+            result = await runtime.search.search(
+                query,
+                chat_id=scope,
+                limit=limit,
+                date_from=date_from,
+                date_to=date_to,
+            )
+        except Exception:  # noqa: BLE001 - Qdrant/embeddings may be down
+            log.exception("search failed")
+            await message.answer("Поиск не удался: Qdrant или эмбеддинги не отвечают.")
+            return
+
+        if not result.hits:
+            await message.answer(
+                f"Ничего не нашла по «{_clip(query, 100)}».\n"
+                "Проверь /stats — возможно, история ещё не проиндексирована."
+            )
+            return
+        await message.answer(
+            _format_search_results(result),
+            parse_mode="HTML",
+            disable_web_page_preview=True,
         )
 
     @router.message(Command("import"))
@@ -249,6 +478,46 @@ def build_router(runtime: Runtime) -> Router:
                 message.chat.id,
                 message.message_id,
             )
+
+    @router.inline_query()
+    async def inline_handler(query: InlineQuery) -> None:
+        if not _has_inline_access(query.from_user.id, runtime):
+            await query.answer([], cache_time=0, is_personal=True)
+            return
+        text = query.query.strip()
+        if len(text) < 2:
+            await query.answer([], cache_time=0, is_personal=True)
+            return
+        try:
+            result = await runtime.search.search(text, chat_id=None, limit=8)
+        except Exception:  # noqa: BLE001 - inline must never throw at the user
+            log.exception("inline search failed")
+            await query.answer([], cache_time=0, is_personal=True)
+            return
+
+        items: list[InlineQueryResultArticle] = []
+        for hit in result.hits:
+            message = hit.message
+            author = message.author_name or message.author_id
+            when = (
+                datetime.fromtimestamp(message.date_ts, tz=UTC).strftime("%d.%m.%Y")
+                if message.date_ts
+                else ""
+            )
+            title = f"{author} · {when}".strip(" ·")
+            items.append(
+                InlineQueryResultArticle(
+                    id=f"{message.chat_id}:{message.message_id}",
+                    title=title[:100],
+                    description=_clip(message.text, 120),
+                    input_message_content=InputTextMessageContent(
+                        message_text=_format_inline_message(hit),
+                        parse_mode="HTML",
+                        disable_web_page_preview=True,
+                    ),
+                )
+            )
+        await query.answer(items, cache_time=0, is_personal=True)
 
     return router
 
