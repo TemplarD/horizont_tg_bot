@@ -592,6 +592,7 @@ MMR(d) = λ · sim(q, d) − (1 − λ) · max_{s ∈ S} sim(d, s)
 - ✅ `/search <промт>` с `--after`, `--before`, `--limit`; в группе — по чату, в личке — по всем чатам для глобального админа.
 - ✅ `/settings` — текущая политика доступа; `SEARCH_ACCESS_DEFAULT` = `all`/`admins`/`whitelist`.
 - ✅ Inline `@Horizont_TGBot <промт>`; `INLINE_ACCESS_DEFAULT` = `off`/`whitelist`/`all`; включается в BotFather.
+  - `inline all` ищет по всем проиндексированным чатам; это осознанная настройка, по умолчанию `off`.
 - **Приёмка:** live-проверка `SearchService` на fixture: «привет как дела» → 2 кандидата, 92 мс, score 0.782/0.668; `/search` прогоняется через бота; inline требует включения в BotFather. p95 на 100k — после массового импорта.
 
 ### Этап 5 — Ранжирование и дайджесты

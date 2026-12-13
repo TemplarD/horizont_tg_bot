@@ -103,6 +103,7 @@ docker compose up -d qdrant
 - `/search <промт>` — семантический поиск по чату (или по всем чатам для глобального админа в личке), с `--after`, `--before`, `--limit`.
 - `/settings` — текущая политика доступа (админ).
 - Inline-режим — `@Horizont_TGBot <промт>`; включается в BotFather, доступ — `off`/`whitelist`/`all`.
+- Inline `all` ищет по **всем** проиндексированным чатам — включай осознанно; по умолчанию inline выключен.
 - `/import` — загрузка `result.json` документом ≤20 МБ; фон, прогресс, фильтр по чату для группового импорта.
 - `horizont userbot-login` и `horizont userbot-backfill --chat ...` — Telethon read-only, resume по `message_id`, FloodWait.
 - `horizont doctor`: проверяет токен (`getMe`), Qdrant, эмбеддинги, LLM и свободное место.
